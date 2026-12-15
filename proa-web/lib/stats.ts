@@ -49,38 +49,80 @@ export async function getSeasonSummary(season: string) {
 
 // ---------- Utilidades internas ----------
 
+const PAGE = 1000; // db-max-rows de Supabase
+const IN_CHUNK = 150; // ids por .in(), para no pasarse de longitud de URL
+
+async function fetchAllRows<T>(
+  run: (from: number, to: number) => PromiseLike<{ data: any[] | null }>
+): Promise<T[]> {
+  const out: T[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data } = await run(from, from + PAGE - 1);
+    if (!data || data.length === 0) break;
+    out.push(...(data as T[]));
+    if (data.length < PAGE) break;
+  }
+  return out;
+}
+
+async function fetchByGameIds<T>(table: string, gameIds: number[]): Promise<T[]> {
+  const out: T[] = [];
+  for (let i = 0; i < gameIds.length; i += IN_CHUNK) {
+    const chunk = gameIds.slice(i, i + IN_CHUNK);
+    out.push(
+      ...(await fetchAllRows<T>((from, to) =>
+        supabase.from(table).select("*").in("game_id", chunk).order("id", { ascending: true }).range(from, to)
+      ))
+    );
+  }
+  return out;
+}
+
+/**
+ * Solo liga regular: la liga es doble vuelta (2*(N-1) partidos por equipo).
+ * Los partidos de un equipo que ya cumplio su calendario son playoffs y no
+ * cuentan en clasificacion, lideres ni medias.
+ */
+function keepRegularSeason(games: Game[]): Game[] {
+  const teams = new Set<number>();
+  for (const g of games) {
+    teams.add(g.home_team_id);
+    teams.add(g.away_team_id);
+  }
+  const maxPerTeam = 2 * (teams.size - 1);
+  const count = new Map<number, number>();
+  const sorted = [...games].sort(
+    (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime() || a.id - b.id
+  );
+  return sorted.filter((g) => {
+    const h = count.get(g.home_team_id) ?? 0;
+    const a = count.get(g.away_team_id) ?? 0;
+    if (h >= maxPerTeam || a >= maxPerTeam) return false;
+    count.set(g.home_team_id, h + 1);
+    count.set(g.away_team_id, a + 1);
+    return true;
+  });
+}
+
 async function getSeasonGames(season: string): Promise<Game[]> {
-  const { data } = await supabase
-    .from("games")
-    .select("*")
-    .eq("season", season)
-    .eq("status", "final")
-    .range(0, 4999);
-  return data ?? [];
+  const rows = await fetchAllRows<Game>((from, to) =>
+    supabase
+      .from("games")
+      .select("*")
+      .eq("season", season)
+      .eq("status", "final")
+      .order("id", { ascending: true })
+      .range(from, to)
+  );
+  return keepRegularSeason(rows);
 }
 
-async function getTeamStatsForGames(
-  gameIds: number[]
-): Promise<TeamGameStats[]> {
-  if (gameIds.length === 0) return [];
-  const { data } = await supabase
-    .from("team_game_stats")
-    .select("*")
-    .in("game_id", gameIds)
-    .range(0, 4999);
-  return data ?? [];
+async function getTeamStatsForGames(gameIds: number[]): Promise<TeamGameStats[]> {
+  return fetchByGameIds<TeamGameStats>("team_game_stats", gameIds);
 }
 
-async function getPlayerStatsForGames(
-  gameIds: number[]
-): Promise<PlayerGameStats[]> {
-  if (gameIds.length === 0) return [];
-  const { data } = await supabase
-    .from("player_game_stats")
-    .select("*")
-    .in("game_id", gameIds)
-    .range(0, 9999);
-  return data ?? [];
+async function getPlayerStatsForGames(gameIds: number[]): Promise<PlayerGameStats[]> {
+  return fetchByGameIds<PlayerGameStats>("player_game_stats", gameIds);
 }
 
 export async function getTeamsById(ids: number[]): Promise<Map<number, Team>> {

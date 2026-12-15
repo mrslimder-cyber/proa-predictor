@@ -6,27 +6,31 @@ import type { TeamGameStats, GameInsightRow } from "@/lib/supabase";
 // Para estas stats, un valor MÁS BAJO es mejor (todas las demás: más alto = mejor).
 const LOWER_IS_BETTER = new Set<string>(["tov", "pf"]);
 
+type Shoot = { made: number | null; att: number | null };
+
 type RowDef = {
   key: string;
   label: string;
   pct?: boolean;
-  get?: (s: TeamGameStats) => number | null; // para stats calculadas
+  get?: (s: TeamGameStats) => number | null; // stats calculadas
+  shoot?: (s: TeamGameStats) => Shoot; // líneas de tiro: se muestran "anotados/intentados" + %
 };
 
 const ratio = (made: number | null, att: number | null) =>
   made == null || att == null || att === 0 ? null : made / att;
 
+const sum = (a: number | null, b: number | null) => (a == null || b == null ? null : a + b);
+
 const ROWS: RowDef[] = [
   { key: "pts", label: "Puntos" },
-  { key: "fg2_made", label: "Tiros de 2 anotados" },
-  { key: "fg2_att", label: "Tiros de 2 intentados" },
-  { key: "fg2_pct", label: "% Tiros de 2", pct: true, get: (s) => ratio(s.fg2_made, s.fg2_att) },
-  { key: "fg3_made", label: "Tiros de 3 anotados" },
-  { key: "fg3_att", label: "Tiros de 3 intentados" },
-  { key: "fg3_pct", label: "% Tiros de 3", pct: true, get: (s) => ratio(s.fg3_made, s.fg3_att) },
-  { key: "ft_made", label: "Tiros libres anotados" },
-  { key: "ft_att", label: "Tiros libres intentados" },
-  { key: "ft_pct", label: "% Tiros libres", pct: true, get: (s) => ratio(s.ft_made, s.ft_att) },
+  {
+    key: "fg",
+    label: "Tiros de campo",
+    shoot: (s) => ({ made: sum(s.fg2_made, s.fg3_made), att: sum(s.fg2_att, s.fg3_att) }),
+  },
+  { key: "fg2", label: "Tiros de 2", shoot: (s) => ({ made: s.fg2_made, att: s.fg2_att }) },
+  { key: "fg3", label: "Tiros de 3", shoot: (s) => ({ made: s.fg3_made, att: s.fg3_att }) },
+  { key: "ft", label: "Tiros libres", shoot: (s) => ({ made: s.ft_made, att: s.ft_att }) },
   { key: "oreb", label: "Rebotes ofensivos" },
   { key: "dreb", label: "Rebotes defensivos" },
   { key: "reb", label: "Rebotes totales" },
@@ -41,6 +45,16 @@ const ROWS: RowDef[] = [
   { key: "ft_rate", label: "Ratio tiros libres", pct: true },
 ];
 
+// Valor numérico con el que se decide qué equipo "gana" la fila.
+function compareValue(r: RowDef, s: TeamGameStats): number | null {
+  if (r.shoot) {
+    const { made, att } = r.shoot(s);
+    return ratio(made, att);
+  }
+  if (r.get) return r.get(s);
+  return (s as any)[r.key] as number | null;
+}
+
 function winningSide(
   homeVal: number | null,
   awayVal: number | null,
@@ -52,9 +66,22 @@ function winningSide(
   return homeWins ? "home" : "away";
 }
 
-function fmt(val: number | null | undefined, pct?: boolean) {
-  if (val == null) return "—";
-  return pct ? `${(val * 100).toFixed(1)}%` : String(val);
+function Cell({ r, s }: { r: RowDef; s: TeamGameStats }) {
+  if (r.shoot) {
+    const { made, att } = r.shoot(s);
+    const p = ratio(made, att);
+    return (
+      <>
+        {made == null || att == null ? "—" : `${made}/${att}`}
+        <div style={{ fontSize: 10.5, color: "var(--chalk-dim)", fontWeight: 400 }}>
+          {p == null ? "—" : `${(p * 100).toFixed(1)}%`}
+        </div>
+      </>
+    );
+  }
+  const v = compareValue(r, s);
+  if (v == null) return <>—</>;
+  return <>{r.pct ? `${(v * 100).toFixed(1)}%` : String(v)}</>;
 }
 
 export function BoxscorePanel({
@@ -104,16 +131,27 @@ export function BoxscorePanel({
           </thead>
           <tbody>
             {ROWS.map((r) => {
-              const h = r.get ? r.get(homeStats) : ((homeStats as any)[r.key] as number | null);
-              const a = r.get ? r.get(awayStats) : ((awayStats as any)[r.key] as number | null);
-              const winner = winningSide(h, a, r.key);
+              const winner = winningSide(
+                compareValue(r, homeStats),
+                compareValue(r, awayStats),
+                r.key
+              );
               return (
                 <tr key={r.key}>
-                  <td className={`num ${winner === "home" ? "stat-win" : ""}`}>{fmt(h, r.pct)}</td>
+                  <td className={`num ${winner === "home" ? "stat-win" : ""}`}>
+                    <Cell r={r} s={homeStats} />
+                  </td>
                   <td style={{ textAlign: "center", color: "var(--chalk-dim)", fontSize: 13 }}>
                     {r.label}
+                    {r.shoot && (
+                      <div style={{ fontSize: 10.5, color: "var(--chalk-dimmer)" }}>
+                        anotados/intentados
+                      </div>
+                    )}
                   </td>
-                  <td className={`num ${winner === "away" ? "stat-win" : ""}`}>{fmt(a, r.pct)}</td>
+                  <td className={`num ${winner === "away" ? "stat-win" : ""}`}>
+                    <Cell r={r} s={awayStats} />
+                  </td>
                 </tr>
               );
             })}

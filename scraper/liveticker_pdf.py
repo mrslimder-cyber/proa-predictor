@@ -370,15 +370,9 @@ def resolve_players(team_id: int, pdf_players: list[dict], known: dict[int, dict
 # Four Factors (misma formula que scripts/backfill_four_factors.py, en 0-1)
 # --------------------------------------------------------------------------
 def four_factors(own: dict, opp: dict) -> dict:
-    fgm, fga = own["fg2_made"] + own["fg3_made"], own["fg2_att"] + own["fg3_att"]
-    fta, tov, oreb = own["ft_att"], own["tov"], own["oreb"]
-    den = fga + 0.44 * fta + tov
-    return {
-        "efg_pct": (fgm + 0.5 * own["fg3_made"]) / fga if fga else None,
-        "tov_pct": tov / den if den else None,
-        "orb_pct": oreb / (oreb + opp["dreb"]) if (oreb + opp["dreb"]) > 0 else None,
-        "ft_rate": fta / fga if fga else None,
-    }
+    # Misma formula que el resto del proyecto (features/formulas.py).
+    from features.formulas import four_factors as _ff, FOUR_FACTOR_KEYS
+    return dict(zip(FOUR_FACTOR_KEYS, _ff(own, opp)))
 
 
 # --------------------------------------------------------------------------
