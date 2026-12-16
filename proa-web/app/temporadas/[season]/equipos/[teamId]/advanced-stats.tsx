@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import * as Tabs from "@radix-ui/react-tabs";
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Cell, LabelList, ReferenceLine } from "recharts";
 import type { Team } from "@/lib/supabase";
 import type { TeamAdvancedRow, TeamFourFactorsRow } from "@/lib/stats";
@@ -58,7 +59,7 @@ function RankChart<T extends { team: Team }>({ rows, teamId, m }: { rows: T[]; t
   }));
 
   return (
-    <div key={String(m.key)}>
+    <div>
       <div className="rank-head">
         <div>
           <div className="rank-title">{m.title}</div>
@@ -92,28 +93,32 @@ function RankChart<T extends { team: Team }>({ rows, teamId, m }: { rows: T[]; t
   );
 }
 
+// Pestañas con Radix (@radix-ui/react-tabs): navegación con flechas/Home/End,
+// roles y aria-controls correctos, y solo se monta el gráfico activo.
 function RankPanel<T extends { team: Team }>({ title, rows, teamId, metrics }: { title: string; rows: T[]; teamId: number; metrics: Metric<T>[] }) {
-  const [idx, setIdx] = useState(0);
+  const [value, setValue] = useState("0");
   if (!rows.some((r) => r.team.id === teamId)) return null;
-  const m = metrics[idx];
   return (
     <div className="panel">
       <div className="section-title"><span className="dot" /> {title}</div>
-      <div className="rank-tabs" role="tablist">
-        {metrics.map((x, i) => (
-          <button
-            key={String(x.key)}
-            type="button"
-            role="tab"
-            aria-selected={i === idx}
-            className={`rank-tab ${i === idx ? "active" : ""}`}
-            onClick={() => setIdx(i)}
-          >
-            {x.tab}
-          </button>
+      <Tabs.Root value={value} onValueChange={setValue}>
+        <Tabs.List className="rank-tabs" aria-label={title}>
+          {metrics.map((x, i) => (
+            <Tabs.Trigger
+              key={String(x.key)}
+              value={String(i)}
+              className={`rank-tab ${String(i) === value ? "active" : ""}`}
+            >
+              {x.tab}
+            </Tabs.Trigger>
+          ))}
+        </Tabs.List>
+        {metrics.map((m, i) => (
+          <Tabs.Content key={String(m.key)} value={String(i)}>
+            <RankChart rows={rows} teamId={teamId} m={m} />
+          </Tabs.Content>
         ))}
-      </div>
-      <RankChart rows={rows} teamId={teamId} m={m} />
+      </Tabs.Root>
     </div>
   );
 }
@@ -125,4 +130,3 @@ export function AdvancedStatsPanel({ rows, teamId }: { rows: TeamAdvancedRow[]; 
 export function FourFactorsPanel({ rows, teamId }: { rows: TeamFourFactorsRow[]; teamId: number }) {
   return <RankPanel title="Four Factors (Dean Oliver) · ranking de la liga" rows={rows} teamId={teamId} metrics={FOUR_FACTORS} />;
 }
-//a ver si el cambio funciona//

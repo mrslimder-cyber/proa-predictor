@@ -18,6 +18,9 @@ CAMBIOS DE ESTA VERSION (revision de diciembre):
      reconcile_games() borra los que ya estuvieran en la BD.
   3. APLAZADOS: los partidos aun no finalizados actualizan fecha y
      orientacion en cada ingesta (antes solo se actualizaba el estado).
+  5. PUNTOS: el total de equipo de RealGM a veces no cuadra con sus
+     jugadores; ahora puntos de equipo = suma de puntos de jugadores, y el
+     marcador del partido sale de ahi.
   4. SEGUNDA VUELTA: si dos partidos de la misma pareja (temporada actual)
      tienen la MISMA orientacion y uno ya esta verificado por boxscore, el
      otro es necesariamente el contrario -> se corrige.
@@ -30,6 +33,7 @@ Uso:
 import argparse
 from collections import defaultdict
 
+from sqlalchemy import func
 from tqdm import tqdm
 
 from config import ALL_SEASONS, CURRENT_SEASON
@@ -77,6 +81,25 @@ def _dedupe_games(games: list[dict]) -> list[dict]:
         seen.add(key)
         out.append(g)
     return sorted(out, key=lambda g: g["date"])
+
+
+def _align_points_to_players(box: dict) -> None:
+    """Los puntos de equipo pasan a ser la SUMA de los puntos de sus jugadores
+    (RealGM a veces publica un total de equipo distinto, p. ej. 58 con
+    jugadores que suman 56). Asi nadie pierde puntos y todo cuadra. El
+    marcador del partido se recalcula con esos totales."""
+    by_team = {}
+    for p in box["player_stats"]:
+        if p.get("pts") is not None:
+            by_team[p["team_id"]] = by_team.get(p["team_id"], 0) + p["pts"]
+    for ts in box["team_stats"]:
+        total = by_team.get(ts["team_id"], 0)
+        if total > 0:
+            ts["pts"] = total
+    home = next((t for t in box["team_stats"] if t["is_home"]), None)
+    away = next((t for t in box["team_stats"] if not t["is_home"]), None)
+    if home and away and home["pts"] is not None and away["pts"] is not None:
+        box["home_score"], box["away_score"] = home["pts"], away["pts"]
 
 
 def _orient_from_box(game_row, box: dict) -> bool:
@@ -153,6 +176,7 @@ def run(season: str, only_new: bool = True):
                       f"({g['boxscore_url']}) -- se reintentara en la proxima ejecucion.")
                 continue
 
+            _align_points_to_players(box)
             game_row = session.get(Game, g["game_id"])
             # Orientacion ANTES de asignar marcador: home_score es el del
             # equipo local segun el boxscore.
@@ -186,7 +210,7 @@ def reconcile_games() -> dict:
     """
     from db.models import GameInsight
     init_db()
-    summary = {"swapped": [], "deleted_dupes": [], "flipped_pending": []}
+    summary = {"swapped": [], "deleted_dupes": [], "flipped_pending": [], "points_fixed": []}
 
     with get_session() as session:
         box_home = {
@@ -241,6 +265,27 @@ def reconcile_games() -> dict:
                 p.home_team_id, p.away_team_id = p.away_team_id, p.home_team_id
                 summary["flipped_pending"].append(p.id)
 
+    # d) puntos de equipo = suma de puntos de jugadores; marcador = puntos de equipo
+    with get_session() as session:
+        sums = {
+            (gid, tid): tot for gid, tid, tot in
+            session.query(PlayerGameStats.game_id, PlayerGameStats.team_id, func.sum(PlayerGameStats.pts))
+            .group_by(PlayerGameStats.game_id, PlayerGameStats.team_id).all()
+        }
+        for ts in session.query(TeamGameStats).all():
+            tot = sums.get((ts.game_id, ts.team_id)) or 0
+            if tot > 0 and ts.pts != tot:
+                ts.pts = int(tot)
+                summary["points_fixed"].append(ts.game_id)
+        session.flush()
+        pts = {(t.game_id, t.team_id): t.pts for t in session.query(TeamGameStats).all()}
+        for g in session.query(Game).filter(Game.status == "final").all():
+            h, a = pts.get((g.id, g.home_team_id)), pts.get((g.id, g.away_team_id))
+            if h is not None and a is not None and (g.home_score, g.away_score) != (h, a):
+                g.home_score, g.away_score = h, a
+                summary["points_fixed"].append(g.id)
+
+    print(f"[reconcile] puntos alineados con jugadores: {sorted(set(summary['points_fixed']))}")
     print(f"[reconcile] girados por boxscore: {summary['swapped']} | "
           f"duplicados borrados: {summary['deleted_dupes']} | "
           f"pendientes girados: {summary['flipped_pending']}")
