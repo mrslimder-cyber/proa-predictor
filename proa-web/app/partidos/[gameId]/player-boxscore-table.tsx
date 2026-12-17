@@ -46,7 +46,7 @@ export function PlayerBoxscoreTable({
         </p>
       ) : (
         <div className="table-scroll">
-          <table style={{ minWidth: 640 }}>
+          <table className="box-table">
             <thead>
               <tr>
                 <th>Jugador</th>
@@ -80,7 +80,7 @@ export function PlayerBoxscoreTable({
                   <td className="num">{p.valuation ?? "—"}</td>
                 </tr>
               ))}
-              <tr style={{ fontWeight: 700 }}>
+              <tr className="total">
                 <td>Total</td>
                 <td className="num" />
                 <td className="num">{sumField(players, "pts")}</td>

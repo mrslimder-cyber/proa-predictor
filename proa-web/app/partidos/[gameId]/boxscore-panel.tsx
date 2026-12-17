@@ -121,7 +121,7 @@ export function BoxscorePanel({
         <span className="dot" /> Estadísticas del partido
       </div>
       <div className="table-scroll">
-        <table>
+        <table className="vs-table">
           <thead>
             <tr>
               <th className="num">{homeName}</th>

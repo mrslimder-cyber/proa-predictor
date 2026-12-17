@@ -1,0 +1,134 @@
+/* ==========================================================================
+   polish.css — capa de pulido visual. Se carga DESPUÉS de globals.css y
+   theme.css (ver layout.tsx), así que solo sobrescribe lo necesario.
+   ========================================================================== */
+
+:root {
+  --focus-ring: 0 0 0 2px var(--court-bg), 0 0 0 4px var(--amber);
+  --row-hover: rgba(255, 255, 255, 0.035);
+}
+
+html { scroll-behavior: smooth; }
+body { line-height: 1.5; text-rendering: optimizeLegibility; }
+h1, h2, .page-title { text-wrap: balance; }
+
+/* ---------- Accesibilidad: foco visible y "saltar al contenido" ---------- */
+a:focus-visible,
+button:focus-visible,
+select:focus-visible,
+[role="tab"]:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.skip-link {
+  position: absolute; left: -9999px; top: 8px; z-index: 50;
+  background: var(--amber); color: #111; padding: 8px 14px; border-radius: 999px;
+  font-weight: 700; font-size: 13px;
+}
+.skip-link:focus { left: 12px; }
+
+/* Desplegable nativo legible en Windows/Chrome (fondo oscuro) */
+select option { background: var(--panel); color: var(--chalk); }
+
+/* ---------- Tablas en general ---------- */
+th { white-space: nowrap; font-weight: 600; }
+td.num, th.num { font-variant-numeric: tabular-nums; }
+tbody tr.linked:hover { background: var(--row-hover); }
+tbody tr.linked a { color: inherit; }
+.table-scroll { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+
+/* ---------- Tabla "equipo A | estadística | equipo B" ----------
+   (boxscore de equipo y comparativa previa del partido)
+   Tres columnas fijas y TODO centrado: antes los números iban a la izquierda
+   y la etiqueta al centro, y por eso se veían desalineados.            */
+.vs-table,
+.table-scroll table:has(> thead th:nth-child(2)[style*="center"]) {
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0 2px;
+  min-width: 340px;
+}
+.vs-table th, .vs-table td,
+.table-scroll table:has(> thead th:nth-child(2)[style*="center"]) th,
+.table-scroll table:has(> thead th:nth-child(2)[style*="center"]) td {
+  text-align: center;
+  vertical-align: middle;
+  padding: 9px 6px;
+}
+.vs-table th:nth-child(1), .vs-table td:nth-child(1),
+.vs-table th:nth-child(3), .vs-table td:nth-child(3),
+.table-scroll table:has(> thead th:nth-child(2)[style*="center"]) th:nth-child(odd),
+.table-scroll table:has(> thead th:nth-child(2)[style*="center"]) td:nth-child(odd) { width: 31%; }
+.vs-table thead th,
+.table-scroll table:has(> thead th:nth-child(2)[style*="center"]) thead th {
+  white-space: normal; line-height: 1.25; font-size: 12px; color: var(--chalk);
+  letter-spacing: 0.02em; padding-bottom: 12px;
+}
+.vs-table td.num,
+.table-scroll table:has(> thead th:nth-child(2)[style*="center"]) td.num {
+  font-size: 15px; font-weight: 600; line-height: 1.2;
+}
+.vs-table tbody tr:hover td,
+.table-scroll table:has(> thead th:nth-child(2)[style*="center"]) tbody tr:hover td { background: var(--row-hover); }
+/* celda ganada: con border-collapse separate el radio sí se aplica */
+td.stat-win { border-radius: 8px; border-bottom-color: transparent; }
+.vs-table tbody td, 
+.table-scroll table:has(> thead th:nth-child(2)[style*="center"]) tbody td { border-bottom: none; }
+.vs-table tbody td:first-child, .vs-table tbody td:last-child { border-radius: 8px; }
+
+/* ---------- Boxscore de jugadores ---------- */
+.box-table { min-width: 660px; }
+.box-table th, .box-table td { padding: 9px 8px; }
+.box-table th.num, .box-table td.num { text-align: right; }
+.box-table th:first-child, .box-table td:first-child {
+  text-align: left; white-space: nowrap; padding-right: 14px;
+  position: sticky; left: 0; z-index: 1; background: var(--panel);
+}
+.box-table td:nth-child(3) { font-weight: 700; color: var(--chalk); }          /* Pts */
+.box-table td:nth-child(4), .box-table td:nth-child(5), .box-table td:nth-child(6) { color: var(--chalk-dim); } /* TC T3 TL */
+.box-table tbody tr:hover td { background: var(--row-hover); }
+.box-table tbody tr:hover td:first-child { background: var(--panel-hover); }
+.box-table tr.total td {
+  border-top: 2px solid var(--line); border-bottom: none;
+  background: rgba(255, 255, 255, 0.03); font-weight: 700; color: var(--chalk);
+}
+.box-table tr.total td:first-child { background: var(--panel-hover); }
+
+/* ---------- Tarjetas, píldoras y barras ---------- */
+.panel { transition: border-color 0.15s ease; }
+.stat-pill { flex: 1 1 92px; }
+.stat-pill .value { line-height: 1.1; }
+.prob-bar { height: 10px; border-radius: 999px; }
+.prob-fill-home { background: linear-gradient(90deg, #ffb300, var(--amber)); }
+.prob-labels { align-items: baseline; gap: 8px; }
+.prob-labels > span:nth-child(2):not(:last-child) { text-align: center; flex: 1; }
+.matchup-hero-team .name { text-wrap: balance; }
+.matchup-hero-vs .scorefont { font-size: 34px !important; letter-spacing: 0.04em; }
+.form-bubble { transition: transform 0.12s ease; }
+a.form-bubble:hover { transform: scale(1.12); }
+.leader-row { transition: background 0.12s ease; border-radius: 8px; padding-left: 4px; padding-right: 4px; }
+.leader-row:hover { background: var(--row-hover); }
+.rank-badge { flex-shrink: 0; }
+
+/* Pestañas de ranking (Radix) */
+.rank-tabs { overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; padding-bottom: 2px; }
+.rank-tabs::-webkit-scrollbar { display: none; }
+.rank-tab { white-space: nowrap; flex-shrink: 0; }
+
+/* Pie de página */
+footer { border-top: 1px solid var(--line); padding-top: 18px; line-height: 1.6; }
+
+/* ---------- Móvil ---------- */
+@media (max-width: 640px) {
+  .panel { padding: 16px 14px; }
+  .vs-table td.num { font-size: 14px; }
+  .matchup-hero-vs .scorefont { font-size: 28px !important; }
+  .prob-labels { font-size: 11.5px; flex-wrap: wrap; justify-content: center; }
+  .page-sub { font-size: 13.5px; }
+}
+
+/* Respeta "reducir movimiento" */
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}
